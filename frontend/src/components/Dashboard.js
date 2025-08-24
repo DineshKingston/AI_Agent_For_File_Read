@@ -1,9 +1,11 @@
+/* eslint-disable no-unused-vars */
 import React, { useState } from 'react';
 import FileUpload from './FileUpload';
 import SearchBar from './SearchBar';
 import SearchResults from './SearchResults';
 import mammoth from 'mammoth';
 import pdfToText from 'react-pdftotext';
+import AIChat from './AIChat';
 
 const Dashboard = ({ user, onLogout }) => {
   const [uploadedFiles, setUploadedFiles] = useState([]);
@@ -64,7 +66,7 @@ const Dashboard = ({ user, onLogout }) => {
     });
   };
 
-  // FIXED: Handle file combination properly
+  // Handle file upload with backend integration for AI
   const handleFilesUpload = async (newFiles, appendToExisting = false) => {
     console.log('New files to upload:', newFiles.length);
     console.log('Append to existing:', appendToExisting);
@@ -94,7 +96,29 @@ const Dashboard = ({ user, onLogout }) => {
             throw new Error(`Unsupported file type: ${file.name}`);
           }
           
+          // Read file content for frontend search
           const text = await readFileContent(file);
+          
+          // Upload file to backend for AI processing
+          const formData = new FormData();
+          formData.append('file', file);
+          
+          try {
+            const response = await fetch('http://localhost:8080/api/ai/upload', {
+              method: 'POST',
+              body: formData
+            });
+            
+            if (!response.ok) {
+              console.warn(`Backend upload failed for ${file.name}`);
+            } else {
+              const result = await response.json();
+              console.log(`Backend upload successful for ${file.name}:`, result);
+            }
+          } catch (backendError) {
+            console.warn(`Backend upload error for ${file.name}:`, backendError);
+            // Continue with frontend-only processing
+          }
           
           return {
             id: Date.now() + index + Math.random() * 1000,
@@ -108,7 +132,7 @@ const Dashboard = ({ user, onLogout }) => {
         })
       );
       
-      // FIXED: Combine existing files with new files
+      // Combine existing files with new files
       if (appendToExisting) {
         setUploadedFiles(prevFiles => [...prevFiles, ...processedNewFiles]);
         console.log('Files combined. Total files:', uploadedFiles.length + processedNewFiles.length);
@@ -189,6 +213,11 @@ const Dashboard = ({ user, onLogout }) => {
     setSearchResults([]);
     setSearchTerm('');
     setError('');
+    
+    // Clear backend documents as well
+    fetch('http://localhost:8080/api/ai/documents', {
+      method: 'DELETE'
+    }).catch(err => console.warn('Failed to clear backend documents:', err));
   };
 
   const formatFileSize = (bytes) => {
@@ -219,8 +248,8 @@ const Dashboard = ({ user, onLogout }) => {
 
         {uploadedFiles.length > 0 && (
           <div className="upload-summary">
-            <h3>✅ {uploadedFiles.length} files ready for search</h3>
-            <p>You can add more files or start searching</p>
+            <h3>✅ {uploadedFiles.length} files ready for search and AI analysis</h3>
+            <p>You can search for keywords or ask questions using the AI assistant</p>
           </div>
         )}
 
@@ -245,6 +274,9 @@ const Dashboard = ({ user, onLogout }) => {
           isLoading={isLoading}
           uploadedFiles={uploadedFiles}
         />
+
+        {/* AI Chat Component - This was missing! */}
+        <AIChat uploadedFiles={uploadedFiles} />
       </div>
     </div>
   );
